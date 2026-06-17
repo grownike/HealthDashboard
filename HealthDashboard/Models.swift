@@ -125,7 +125,7 @@ struct DailyNutrition: Identifiable {
     }
 }
 
-struct DashboardGoals {
+struct DashboardGoals: Codable, Equatable {
     var steps: Int = 10_000
     var sleepMinutes: Int = 8 * 60
     var calories: Int = 2_300

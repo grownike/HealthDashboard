@@ -74,7 +74,7 @@ struct DashboardTileView: View {
             accent: accent
         ) {
             AnyView(
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                     NutritionMacroLine(summary: healthManager.dashboardNutrition)
                     GoalLine(
                         current: healthManager.dashboardNutrition.calories,
@@ -106,7 +106,7 @@ struct DashboardTileView: View {
             accent: accent
         ) {
             AnyView(
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                     TrendLine(trend: percentTrend(
                         current: healthManager.dashboardSteps.map(Double.init),
                         previous: healthManager.previousDashboardSteps.map(Double.init)
@@ -141,7 +141,7 @@ struct DashboardTileView: View {
             accent: accent
         ) {
             AnyView(
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         Image(systemName: "sparkles")
                             .font(.caption2)
@@ -186,7 +186,7 @@ struct DashboardTileView: View {
             accent: accent
         ) {
             AnyView(
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                     TrendLine(trend: absoluteTrend(
                         current: healthManager.dashboardWeightKg,
                         previous: healthManager.previousDashboardWeightKg,
@@ -449,7 +449,7 @@ private struct SparklineChart: View {
         }
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
-        .frame(height: 48)
+        .frame(height: 38)
     }
 }
 
@@ -466,7 +466,7 @@ private struct SleepMiniTimeline: View {
         }
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
-        .frame(height: 48)
+        .frame(height: 38)
     }
 }
 
@@ -475,7 +475,7 @@ private struct NutritionProgressBars: View {
     let goals: DashboardGoals
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             ProgressView(value: Double(summary.calories ?? 0), total: Double(goals.calories))
             ProgressView(value: Double(summary.protein ?? 0), total: Double(goals.protein))
         }

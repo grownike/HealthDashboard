@@ -82,7 +82,7 @@ private extension DashboardTileSize {
         case .compact:
             126
         case .expanded:
-            210
+            189
         }
     }
 
@@ -91,7 +91,7 @@ private extension DashboardTileSize {
         case .compact:
             10
         case .expanded:
-            16
+            14
         }
     }
 
@@ -100,7 +100,7 @@ private extension DashboardTileSize {
         case .compact:
             24
         case .expanded:
-            34
+            30
         }
     }
 
@@ -109,7 +109,7 @@ private extension DashboardTileSize {
         case .compact:
             4
         case .expanded:
-            11
+            8
         }
     }
 

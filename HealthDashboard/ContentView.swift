@@ -3,13 +3,9 @@ import SwiftUI
 struct ContentView: View {
     @StateObject private var healthManager = HealthManager()
     @StateObject private var dashboardSettings = DashboardSettingsStore()
+    @StateObject private var goalsStore = DashboardGoalsStore()
     @State private var selectedDate = Date()
     @State private var isLoading = false
-
-    private let columns = [
-        GridItem(.flexible(), spacing: 10),
-        GridItem(.flexible(), spacing: 10)
-    ]
 
     var body: some View {
         NavigationStack {
@@ -20,6 +16,7 @@ struct ContentView: View {
             .background(Color(.systemGroupedBackground))
             .gesture(dateSwipeGesture)
             .task {
+                healthManager.dashboardGoals = goalsStore.goals
                 await healthManager.requestAuthorization()
                 await refreshDashboard()
             }
@@ -28,18 +25,39 @@ struct ContentView: View {
                     await refreshDashboard()
                 }
             }
+            .onChange(of: goalsStore.goals) {
+                healthManager.dashboardGoals = goalsStore.goals
+            }
         }
     }
 
     private var dashboardScrollView: some View {
         ScrollView {
-            LazyVGrid(columns: columns, spacing: 10) {
-                ForEach(dashboardSettings.visibleTiles) { tile in
-                    DashboardTileView(
-                        config: tile,
-                        healthManager: healthManager
-                    )
-                    .gridCellColumns(tile.size == .expanded ? 2 : 1)
+            VStack(spacing: 10) {
+                ForEach(dashboardRows) { row in
+                    switch row.kind {
+                    case .expanded(let tile):
+                        DashboardTileView(
+                            config: tile,
+                            healthManager: healthManager
+                        )
+                        .frame(maxWidth: .infinity)
+                    case .compact(let tiles):
+                        HStack(spacing: 10) {
+                            ForEach(tiles) { tile in
+                                DashboardTileView(
+                                    config: tile,
+                                    healthManager: healthManager
+                                )
+                                .frame(maxWidth: .infinity)
+                            }
+
+                            if tiles.count == 1 {
+                                Color.clear
+                                    .frame(maxWidth: .infinity)
+                            }
+                        }
+                    }
                 }
 
                 if let errorMessage = healthManager.errorMessage {
@@ -53,6 +71,44 @@ struct ContentView: View {
             }
             .padding(12)
         }
+    }
+
+    private var dashboardRows: [DashboardRow] {
+        var rows: [DashboardRow] = []
+        var compactBuffer: [DashboardTileConfig] = []
+
+        func flushCompactBuffer() {
+            guard !compactBuffer.isEmpty else {
+                return
+            }
+
+            rows.append(
+                DashboardRow(
+                    kind: .compact(compactBuffer)
+                )
+            )
+            compactBuffer.removeAll()
+        }
+
+        for tile in dashboardSettings.visibleTiles {
+            if tile.size == .expanded {
+                flushCompactBuffer()
+                rows.append(
+                    DashboardRow(
+                        kind: .expanded(tile)
+                    )
+                )
+            } else {
+                compactBuffer.append(tile)
+
+                if compactBuffer.count == 2 {
+                    flushCompactBuffer()
+                }
+            }
+        }
+
+        flushCompactBuffer()
+        return rows
     }
 
     @ToolbarContentBuilder
@@ -75,7 +131,10 @@ struct ContentView: View {
 
         ToolbarItem(placement: .topBarTrailing) {
             NavigationLink {
-                DashboardSettingsView(settings: dashboardSettings)
+                DashboardSettingsView(
+                    settings: dashboardSettings,
+                    goalsStore: goalsStore
+                )
             } label: {
                 Image(systemName: "slider.horizontal.3")
             }
@@ -108,6 +167,16 @@ struct ContentView: View {
 
         try? await Task.sleep(for: .milliseconds(350))
         isLoading = false
+    }
+}
+
+private struct DashboardRow: Identifiable {
+    let id = UUID()
+    let kind: Kind
+
+    enum Kind {
+        case compact([DashboardTileConfig])
+        case expanded(DashboardTileConfig)
     }
 }
 
