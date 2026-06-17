@@ -5,7 +5,7 @@ struct DashboardCard: View {
     let value: String
     let subtitle: String
     var symbolName: String?
-    var size: DashboardTileSize = .regular
+    var size: DashboardTileSize = .compact
     var accent: Color = .blue
     @ViewBuilder var detail: () -> AnyView
 
@@ -14,7 +14,7 @@ struct DashboardCard: View {
         value: String,
         subtitle: String,
         symbolName: String? = nil,
-        size: DashboardTileSize = .regular,
+        size: DashboardTileSize = .compact,
         accent: Color = .blue,
         detail: @escaping () -> AnyView = { AnyView(EmptyView()) }
     ) {
@@ -80,11 +80,9 @@ private extension DashboardTileSize {
     var minimumHeight: CGFloat {
         switch self {
         case .compact:
-            58
-        case .regular:
-            122
-        case .large:
-            170
+            126
+        case .expanded:
+            210
         }
     }
 
@@ -92,9 +90,7 @@ private extension DashboardTileSize {
         switch self {
         case .compact:
             10
-        case .regular:
-            14
-        case .large:
+        case .expanded:
             16
         }
     }
@@ -103,9 +99,7 @@ private extension DashboardTileSize {
         switch self {
         case .compact:
             24
-        case .regular:
-            29
-        case .large:
+        case .expanded:
             34
         }
     }
@@ -114,9 +108,7 @@ private extension DashboardTileSize {
         switch self {
         case .compact:
             4
-        case .regular:
-            9
-        case .large:
+        case .expanded:
             11
         }
     }
@@ -125,7 +117,7 @@ private extension DashboardTileSize {
         switch self {
         case .compact:
             .caption
-        case .regular, .large:
+        case .expanded:
             .subheadline.weight(.semibold)
         }
     }
@@ -134,7 +126,7 @@ private extension DashboardTileSize {
         switch self {
         case .compact:
             13
-        case .regular, .large:
+        case .expanded:
             15
         }
     }
@@ -143,7 +135,7 @@ private extension DashboardTileSize {
         switch self {
         case .compact:
             28
-        case .regular, .large:
+        case .expanded:
             32
         }
     }

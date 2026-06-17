@@ -4,6 +4,7 @@ struct ContentView: View {
     @StateObject private var healthManager = HealthManager()
     @StateObject private var dashboardSettings = DashboardSettingsStore()
     @State private var selectedDate = Date()
+    @State private var isLoading = false
 
     private let columns = [
         GridItem(.flexible(), spacing: 10),
@@ -20,11 +21,11 @@ struct ContentView: View {
             .gesture(dateSwipeGesture)
             .task {
                 await healthManager.requestAuthorization()
-                await healthManager.fetchDashboardData(for: selectedDate)
+                await refreshDashboard()
             }
             .onChange(of: selectedDate) {
                 Task {
-                    await healthManager.fetchDashboardData(for: selectedDate)
+                    await refreshDashboard()
                 }
             }
         }
@@ -38,6 +39,7 @@ struct ContentView: View {
                         config: tile,
                         healthManager: healthManager
                     )
+                    .gridCellColumns(tile.size == .expanded ? 2 : 1)
                 }
 
                 if let errorMessage = healthManager.errorMessage {
@@ -55,8 +57,20 @@ struct ContentView: View {
 
     @ToolbarContentBuilder
     private func toolbarContent() -> some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            NavigationLink {
+                WeeklyReviewView(healthManager: healthManager)
+            } label: {
+                Image(systemName: "calendar.badge.clock")
+            }
+            .accessibilityLabel(String(localized: "weekly.title"))
+        }
+
         ToolbarItem(placement: .principal) {
-            DashboardDateSelector(selectedDate: $selectedDate)
+            DashboardDateSelector(
+                selectedDate: $selectedDate,
+                isLoading: isLoading
+            )
         }
 
         ToolbarItem(placement: .topBarTrailing) {
@@ -87,6 +101,14 @@ struct ContentView: View {
             to: selectedDate
         ) ?? selectedDate
     }
+
+    private func refreshDashboard() async {
+        isLoading = true
+        await healthManager.fetchDashboardData(for: selectedDate)
+
+        try? await Task.sleep(for: .milliseconds(350))
+        isLoading = false
+    }
 }
 
 #Preview {
@@ -95,6 +117,7 @@ struct ContentView: View {
 
 private struct DashboardDateSelector: View {
     @Binding var selectedDate: Date
+    let isLoading: Bool
 
     var body: some View {
         HStack(spacing: 8) {
@@ -113,6 +136,17 @@ private struct DashboardDateSelector: View {
             .labelsHidden()
             .datePickerStyle(.compact)
             .frame(maxWidth: 155)
+
+            if isLoading {
+                ProgressView()
+                    .controlSize(.mini)
+            } else if !Calendar.current.isDateInToday(selectedDate) {
+                Button(String(localized: "common.today")) {
+                    selectedDate = Date()
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.borderless)
+            }
 
             Button {
                 moveDate(by: 1)

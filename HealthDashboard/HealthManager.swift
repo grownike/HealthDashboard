@@ -18,6 +18,16 @@ final class HealthManager: ObservableObject {
     @Published var dashboardWeightKg: Double?
     @Published var dashboardBodyFatPercentage: Double?
     @Published var dashboardNutrition = NutritionSummary()
+    @Published var previousDashboardSteps: Int?
+    @Published var previousDashboardSleep: DailySleep?
+    @Published var previousDashboardWeightKg: Double?
+    @Published var previousDashboardBodyFatPercentage: Double?
+    @Published var previousDashboardNutrition = NutritionSummary()
+    @Published var dashboardStepsTrend: [DailySteps] = []
+    @Published var dashboardSleepTrend: [DailySleep] = []
+    @Published var dashboardWeightTrend: [BodyMeasurement] = []
+    @Published var dashboardNutritionTrend: [DailyNutrition] = []
+    @Published var dashboardGoals = DashboardGoals()
 
     @Published var dailySteps: [DailySteps] = []
     @Published var dailySleep: [DailySleep] = []
@@ -61,6 +71,70 @@ final class HealthManager: ObservableObject {
         await fetchWeight(asOf: date)
         await fetchBodyFatPercentage(asOf: date)
         await fetchNutrition(for: date)
+        await fetchDashboardComparisonData(for: date)
+        await fetchDashboardTrendData(endingAt: date)
+    }
+
+    func fetchDashboardComparisonData(for date: Date) async {
+        guard let previousDate = Calendar.current.date(byAdding: .day, value: -1, to: date) else {
+            return
+        }
+
+        await fetchStepsValue(for: previousDate) { value in
+            self.previousDashboardSteps = value
+        }
+
+        await fetchSleepValue(for: previousDate) { value in
+            self.previousDashboardSleep = value
+        }
+
+        await fetchLatestQuantityValue(
+            identifier: .bodyMass,
+            unit: .gramUnit(with: .kilo),
+            asOf: previousDate
+        ) { value in
+            self.previousDashboardWeightKg = value
+        }
+
+        await fetchLatestQuantityValue(
+            identifier: .bodyFatPercentage,
+            unit: .percent(),
+            asOf: previousDate
+        ) { value in
+            self.previousDashboardBodyFatPercentage = value.map { $0 * 100 }
+        }
+
+        await fetchNutritionValue(for: previousDate) { value in
+            self.previousDashboardNutrition = value
+        }
+    }
+
+    func fetchDashboardTrendData(endingAt date: Date) async {
+        let calendar = Calendar.current
+        let end = calendar.startOfDay(for: date)
+        let start = calendar.date(byAdding: .day, value: -6, to: end) ?? end
+
+        fetchDailySteps(from: start, to: end) { items in
+            self.dashboardStepsTrend = items
+        }
+
+        fetchDailySleep(from: start, to: end) { items in
+            self.dashboardSleepTrend = items
+        }
+
+        fetchBodyMeasurementHistory(
+            identifier: .bodyMass,
+            unit: .gramUnit(with: .kilo),
+            from: start,
+            to: end,
+            errorKey: "health.error.read.weight"
+        ) { measurements in
+            self.dashboardWeightTrend = measurements
+        }
+
+        fetchDailyNutrition(from: start, to: end) { items in
+            self.dashboardNutritionTrend = items
+        }
     }
 
     func fetchStepsToday() async {
@@ -112,6 +186,16 @@ final class HealthManager: ObservableObject {
     }
 
     func fetchDailySteps(from startDate: Date, to endDate: Date) async {
+        fetchDailySteps(from: startDate, to: endDate) { items in
+            self.dailySteps = items
+        }
+    }
+
+    private func fetchDailySteps(
+        from startDate: Date,
+        to endDate: Date,
+        assign: @escaping @MainActor ([DailySteps]) -> Void
+    ) {
         guard let stepsType = HKQuantityType.quantityType(forIdentifier: .stepCount) else {
             return
         }
@@ -152,7 +236,7 @@ final class HealthManager: ObservableObject {
             )
 
             Task { @MainActor in
-                self.dailySteps = collectedItems
+                assign(collectedItems)
             }
         }
 
@@ -270,6 +354,16 @@ final class HealthManager: ObservableObject {
     }
 
     func fetchDailySleep(from startDate: Date, to endDate: Date) async {
+        fetchDailySleep(from: startDate, to: endDate) { items in
+            self.dailySleep = items
+        }
+    }
+
+    private func fetchDailySleep(
+        from startDate: Date,
+        to endDate: Date,
+        assign: @escaping @MainActor ([DailySleep]) -> Void
+    ) {
         guard let sleepType = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) else {
             return
         }
@@ -314,7 +408,7 @@ final class HealthManager: ObservableObject {
             )
 
             Task { @MainActor in
-                self.dailySleep = collectedItems
+                assign(collectedItems)
             }
         }
 
@@ -361,7 +455,7 @@ final class HealthManager: ObservableObject {
     func fetchNutrition(for date: Date) async {
         dashboardNutrition = NutritionSummary()
 
-        fetchTodayCumulativeQuantity(
+        fetchDayCumulativeQuantity(
             identifier: .dietaryEnergyConsumed,
             unit: .kilocalorie(),
             errorKey: "health.error.read.nutrition",
@@ -375,7 +469,7 @@ final class HealthManager: ObservableObject {
             }
         }
 
-        fetchTodayCumulativeQuantity(
+        fetchDayCumulativeQuantity(
             identifier: .dietaryProtein,
             unit: .gram(),
             errorKey: "health.error.read.nutrition",
@@ -389,7 +483,7 @@ final class HealthManager: ObservableObject {
             }
         }
 
-        fetchTodayCumulativeQuantity(
+        fetchDayCumulativeQuantity(
             identifier: .dietaryCarbohydrates,
             unit: .gram(),
             errorKey: "health.error.read.nutrition",
@@ -403,7 +497,7 @@ final class HealthManager: ObservableObject {
             }
         }
 
-        fetchTodayCumulativeQuantity(
+        fetchDayCumulativeQuantity(
             identifier: .dietaryFatTotal,
             unit: .gram(),
             errorKey: "health.error.read.nutrition",
@@ -415,6 +509,93 @@ final class HealthManager: ObservableObject {
             if Calendar.current.isDateInToday(date) {
                 self.nutritionToday.fat = self.dashboardNutrition.fat
             }
+        }
+    }
+
+    func fetchDailyNutrition(from startDate: Date, to endDate: Date) async {
+        fetchDailyNutrition(from: startDate, to: endDate) { items in
+            self.dashboardNutritionTrend = items
+        }
+    }
+
+    private func fetchDailyNutrition(
+        from startDate: Date,
+        to endDate: Date,
+        assign: @escaping @MainActor ([DailyNutrition]) -> Void
+    ) {
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: startDate)
+        let endStartOfDay = calendar.startOfDay(for: endDate)
+
+        guard let end = calendar.date(byAdding: .day, value: 1, to: endStartOfDay) else {
+            return
+        }
+
+        var summaries: [Date: NutritionSummary] = [:]
+        let group = DispatchGroup()
+
+        func fetch(
+            identifier: HKQuantityTypeIdentifier,
+            unit: HKUnit,
+            update: @escaping (inout NutritionSummary, Int) -> Void
+        ) {
+            group.enter()
+            fetchDailyCumulativeQuantity(
+                identifier: identifier,
+                unit: unit,
+                from: start,
+                to: end
+            ) { values in
+                for (date, value) in values {
+                    var summary = summaries[date] ?? NutritionSummary()
+                    update(&summary, Int(value.rounded()))
+                    summaries[date] = summary
+                }
+
+                group.leave()
+            }
+        }
+
+        fetch(identifier: .dietaryEnergyConsumed, unit: .kilocalorie()) { summary, value in
+            summary.calories = value > 0 ? value : nil
+        }
+
+        fetch(identifier: .dietaryProtein, unit: .gram()) { summary, value in
+            summary.protein = value > 0 ? value : nil
+        }
+
+        fetch(identifier: .dietaryCarbohydrates, unit: .gram()) { summary, value in
+            summary.carbs = value > 0 ? value : nil
+        }
+
+        fetch(identifier: .dietaryFatTotal, unit: .gram()) { summary, value in
+            summary.fat = value > 0 ? value : nil
+        }
+
+        group.notify(queue: .main) {
+            var items: [DailyNutrition] = []
+            var currentDay = start
+
+            while currentDay < end {
+                let summary = summaries[currentDay] ?? NutritionSummary()
+                items.append(
+                    DailyNutrition(
+                        date: currentDay,
+                        calories: summary.calories ?? 0,
+                        protein: summary.protein ?? 0,
+                        carbs: summary.carbs ?? 0,
+                        fat: summary.fat ?? 0
+                    )
+                )
+
+                guard let nextDay = calendar.date(byAdding: .day, value: 1, to: currentDay) else {
+                    break
+                }
+
+                currentDay = nextDay
+            }
+
+            assign(items)
         }
     }
 
@@ -585,7 +766,239 @@ final class HealthManager: ObservableObject {
         return Int(seconds / 60)
     }
 
-    private func fetchTodayCumulativeQuantity(
+    private func fetchStepsValue(
+        for date: Date,
+        assign: @escaping @MainActor (Int?) -> Void
+    ) async {
+        guard let stepsType = HKQuantityType.quantityType(forIdentifier: .stepCount) else {
+            return
+        }
+
+        let calendar = Calendar.current
+        let startOfDay = calendar.startOfDay(for: date)
+
+        guard let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay) else {
+            return
+        }
+
+        let predicate = HKQuery.predicateForSamples(
+            withStart: startOfDay,
+            end: endOfDay,
+            options: []
+        )
+
+        let query = HKStatisticsQuery(
+            quantityType: stepsType,
+            quantitySamplePredicate: predicate,
+            options: .cumulativeSum
+        ) { _, result, error in
+            if let error {
+                print(Self.localizedError(key: "health.error.read.steps", error: error))
+                return
+            }
+
+            let steps = Int(result?.sumQuantity()?.doubleValue(for: HKUnit.count()) ?? 0)
+
+            Task { @MainActor in
+                assign(steps > 0 ? steps : nil)
+            }
+        }
+
+        healthStore.execute(query)
+    }
+
+    private func fetchSleepValue(
+        for date: Date,
+        assign: @escaping @MainActor (DailySleep?) -> Void
+    ) async {
+        guard let sleepType = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) else {
+            return
+        }
+
+        let calendar = Calendar.current
+        let displayStart = calendar.startOfDay(for: date)
+        let start = calendar.date(byAdding: .day, value: -1, to: displayStart) ?? displayStart
+
+        guard let end = calendar.date(byAdding: .day, value: 1, to: displayStart) else {
+            return
+        }
+
+        let predicate = HKQuery.predicateForSamples(
+            withStart: start,
+            end: end,
+            options: []
+        )
+
+        let query = HKSampleQuery(
+            sampleType: sleepType,
+            predicate: predicate,
+            limit: HKObjectQueryNoLimit,
+            sortDescriptors: nil
+        ) { _, samples, error in
+            if let error {
+                print(Self.localizedError(key: "health.error.read.sleep", error: error))
+                return
+            }
+
+            let sleepSamples = samples as? [HKCategorySample] ?? []
+            let sleep = Self.makeDailySleep(
+                from: sleepSamples,
+                start: displayStart,
+                end: end
+            ).first
+
+            Task { @MainActor in
+                assign((sleep?.minutes ?? 0) > 0 ? sleep : nil)
+            }
+        }
+
+        healthStore.execute(query)
+    }
+
+    private func fetchNutritionValue(
+        for date: Date,
+        assign: @escaping @MainActor (NutritionSummary) -> Void
+    ) async {
+        var summary = NutritionSummary()
+
+        fetchDayCumulativeQuantity(
+            identifier: .dietaryEnergyConsumed,
+            unit: .kilocalorie(),
+            errorKey: "health.error.read.nutrition",
+            date: date
+        ) { value in
+            let calories = Int(value.rounded())
+            summary.calories = calories > 0 ? calories : nil
+            assign(summary)
+        }
+
+        fetchDayCumulativeQuantity(
+            identifier: .dietaryProtein,
+            unit: .gram(),
+            errorKey: "health.error.read.nutrition",
+            date: date
+        ) { value in
+            let protein = Int(value.rounded())
+            summary.protein = protein > 0 ? protein : nil
+            assign(summary)
+        }
+
+        fetchDayCumulativeQuantity(
+            identifier: .dietaryCarbohydrates,
+            unit: .gram(),
+            errorKey: "health.error.read.nutrition",
+            date: date
+        ) { value in
+            let carbs = Int(value.rounded())
+            summary.carbs = carbs > 0 ? carbs : nil
+            assign(summary)
+        }
+
+        fetchDayCumulativeQuantity(
+            identifier: .dietaryFatTotal,
+            unit: .gram(),
+            errorKey: "health.error.read.nutrition",
+            date: date
+        ) { value in
+            let fat = Int(value.rounded())
+            summary.fat = fat > 0 ? fat : nil
+            assign(summary)
+        }
+    }
+
+    private func fetchLatestQuantityValue(
+        identifier: HKQuantityTypeIdentifier,
+        unit: HKUnit,
+        asOf date: Date,
+        assign: @escaping @MainActor (Double?) -> Void
+    ) async {
+        guard let quantityType = HKQuantityType.quantityType(forIdentifier: identifier) else {
+            return
+        }
+
+        let calendar = Calendar.current
+        let startOfDay = calendar.startOfDay(for: date)
+        let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay)
+
+        let predicate = HKQuery.predicateForSamples(
+            withStart: nil,
+            end: endOfDay,
+            options: []
+        )
+
+        let sort = NSSortDescriptor(
+            key: HKSampleSortIdentifierEndDate,
+            ascending: false
+        )
+
+        let query = HKSampleQuery(
+            sampleType: quantityType,
+            predicate: predicate,
+            limit: 1,
+            sortDescriptors: [sort]
+        ) { _, samples, error in
+            if let error {
+                print(error.localizedDescription)
+                return
+            }
+
+            let sample = samples?.first as? HKQuantitySample
+            let value = sample?.quantity.doubleValue(for: unit)
+
+            Task { @MainActor in
+                assign(value)
+            }
+        }
+
+        healthStore.execute(query)
+    }
+
+    private func fetchDailyCumulativeQuantity(
+        identifier: HKQuantityTypeIdentifier,
+        unit: HKUnit,
+        from start: Date,
+        to end: Date,
+        assign: @escaping ([Date: Double]) -> Void
+    ) {
+        guard let quantityType = HKQuantityType.quantityType(forIdentifier: identifier) else {
+            assign([:])
+            return
+        }
+
+        let query = HKStatisticsCollectionQuery(
+            quantityType: quantityType,
+            quantitySamplePredicate: HKQuery.predicateForSamples(
+                withStart: start,
+                end: end,
+                options: []
+            ),
+            options: .cumulativeSum,
+            anchorDate: start,
+            intervalComponents: DateComponents(day: 1)
+        )
+
+        query.initialResultsHandler = { _, results, error in
+            if let error {
+                print(Self.localizedError(key: "health.error.read.nutrition", error: error))
+                assign([:])
+                return
+            }
+
+            var values: [Date: Double] = [:]
+
+            results?.enumerateStatistics(from: start, to: end) { statistics, _ in
+                values[statistics.startDate] = statistics
+                    .sumQuantity()?
+                    .doubleValue(for: unit) ?? 0
+            }
+
+            assign(values)
+        }
+
+        healthStore.execute(query)
+    }
+
+    private func fetchDayCumulativeQuantity(
         identifier: HKQuantityTypeIdentifier,
         unit: HKUnit,
         errorKey: String,

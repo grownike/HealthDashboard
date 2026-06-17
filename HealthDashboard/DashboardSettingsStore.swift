@@ -101,7 +101,7 @@ final class DashboardSettingsStore: ObservableObject {
     private static func defaultSize(for metric: HealthMetricKind) -> DashboardTileSize {
         switch metric {
         case .nutrition:
-            .regular
+            .expanded
         case .steps, .sleep, .heartRate, .weight, .bodyFat:
             .compact
         }

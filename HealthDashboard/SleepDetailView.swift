@@ -135,14 +135,14 @@ struct SleepDetailView: View {
             Chart(sleepDays) { item in
                 LineMark(
                     x: .value(String(localized: "chart.axis.date"), item.date, unit: .day),
-                    y: .value(String(localized: "chart.axis.score"), item.score ?? 0)
+                    y: .value(String(localized: "chart.axis.score"), sleepScore(for: item) ?? 0)
                 )
                 .interpolationMethod(.catmullRom)
                 .foregroundStyle(.purple)
 
                 PointMark(
                     x: .value(String(localized: "chart.axis.date"), item.date, unit: .day),
-                    y: .value(String(localized: "chart.axis.score"), item.score ?? 0)
+                    y: .value(String(localized: "chart.axis.score"), sleepScore(for: item) ?? 0)
                 )
                 .foregroundStyle(.purple)
             }
@@ -219,7 +219,7 @@ struct SleepDetailView: View {
 
                     compactStat(
                         title: String(localized: "details.sleep.score"),
-                        value: selectedSleep.score.map { "\($0)" } ?? noData
+                        value: sleepScore(for: selectedSleep).map { "\($0)" } ?? noData
                     )
 
                     compactStat(
@@ -278,6 +278,10 @@ struct SleepDetailView: View {
 
     private var noData: String {
         String(localized: "common.noData")
+    }
+
+    private func sleepScore(for day: DailySleep) -> Int? {
+        DailySleep.score(for: day, in: sleepDays)
     }
 
     private func formatSleep(_ minutes: Int) -> String {
